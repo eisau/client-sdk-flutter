@@ -1067,6 +1067,18 @@ extension RoomHardwareManagementMethods on Room {
         }
       });
       Hardware.instance.selectedAudioOutput = device;
+    } else if (lkPlatformIsMobile()) {
+      // Map device selection to speakerphone toggles on mobile.
+      final label = device.label.toLowerCase();
+      if (label.contains('earpiece') || label.contains('receiver')) {
+        await setSpeakerOn(false);
+      } else if (label.contains('speaker')) {
+        await setSpeakerOn(true);
+      } else {
+        // For other outputs (e.g. Bluetooth), fall back to platform routing.
+        // No-op here; the system will typically route automatically.
+      }
+      Hardware.instance.selectedAudioOutput = device;
     } else {
       await Hardware.instance.selectAudioOutput(device);
     }

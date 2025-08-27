@@ -152,16 +152,36 @@ AudioTrackState _computeAudioTrackState() {
 
 Future<NativeAudioConfiguration> defaultNativeAudioConfigurationFunc(
     AudioTrackState state) async {
+  // Solo ambient when no tracks
   if (state == AudioTrackState.none) {
-    return NativeAudioConfiguration.soloAmbient;
-  } else if (state == AudioTrackState.remoteOnly &&
-      Hardware.instance.preferSpeakerOutput) {
-    return NativeAudioConfiguration.playback;
+    return NativeAudioConfiguration.soloAmbient
+        .copyWith(preferSpeakerOutput: Hardware.instance.preferSpeakerOutput);
   }
 
-  return Hardware.instance.preferSpeakerOutput
+  // Playback when only remote audio and speakerphone preferred
+  if (state == AudioTrackState.remoteOnly &&
+      Hardware.instance.preferSpeakerOutput) {
+    return NativeAudioConfiguration.playback
+        .copyWith(preferSpeakerOutput: true);
+  }
+
+  // For playAndRecord, select speaker or receiver profile.
+  final preferSpeaker = Hardware.instance.preferSpeakerOutput;
+  NativeAudioConfiguration baseConfig = preferSpeaker
       ? NativeAudioConfiguration.playAndRecordSpeaker
       : NativeAudioConfiguration.playAndRecordReceiver;
+
+  // On iOS, avoid allowing Bluetooth when the user prefers receiver/earpiece,
+  // so the system won't route to a connected BT device.
+  if (!preferSpeaker && baseConfig.appleAudioCategoryOptions != null) {
+    final updatedOptions = Set.of(baseConfig.appleAudioCategoryOptions!)
+      ..remove(AppleAudioCategoryOption.allowBluetooth)
+      ..remove(AppleAudioCategoryOption.allowBluetoothA2DP);
+    baseConfig = baseConfig.copyWith(
+        appleAudioCategoryOptions: updatedOptions);
+  }
+
+  return baseConfig.copyWith(preferSpeakerOutput: preferSpeaker);
 }
 
 class NativeAudioManagement {

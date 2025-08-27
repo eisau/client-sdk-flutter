@@ -175,6 +175,26 @@ class Hardware {
             logger.warning('failed to configure ${error}');
           }
         }
+      } else if (lkPlatformIs(PlatformType.android)) {
+        // Prefer explicit communication device selection on Android so that
+        // we can override OS routing (e.g. force earpiece even if Bluetooth is connected).
+        try {
+          await rtc.Helper.setAndroidCommunicationDevice(
+              enable
+                  ? rtc.AndroidCommunicationDevice.speaker
+                  : rtc.AndroidCommunicationDevice.earpiece);
+        } catch (error) {
+          // Fallback for older flutter_webrtc versions or API levels.
+          logger.fine('setAndroidCommunicationDevice not available: ${error}');
+          try {
+            await Native.setAndroidCommunicationDevice(
+                enable ? 'speaker' : 'earpiece');
+          } catch (e) {
+            logger.fine('native setAndroidCommunicationDevice failed: ${e}');
+          }
+        }
+        // Also call legacy toggle for broader compatibility.
+        await rtc.Helper.setSpeakerphoneOn(enable);
       } else {
         await rtc.Helper.setSpeakerphoneOn(enable);
       }

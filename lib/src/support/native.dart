@@ -49,6 +49,21 @@ class Native {
     }
   }
 
+  // Android only: explicitly set the communication device (e.g. speaker/earpiece)
+  @internal
+  static Future<bool> setAndroidCommunicationDevice(String device) async {
+    try {
+      final result = await channel.invokeMethod<bool>(
+        'setAndroidCommunicationDevice',
+        <String, dynamic>{'device': device},
+      );
+      return result == true;
+    } catch (error) {
+      logger.warning('setAndroidCommunicationDevice did throw $error');
+      return false;
+    }
+  }
+
   @internal
   static Future<bool> startVisualizer(
     String trackId, {
