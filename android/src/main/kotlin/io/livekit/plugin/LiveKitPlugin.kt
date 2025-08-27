@@ -18,6 +18,10 @@ package io.livekit.plugin
 
 import android.annotation.SuppressLint
 import androidx.annotation.NonNull
+import android.media.AudioManager
+import android.media.AudioDeviceInfo
+import android.content.Context
+import android.os.Build
 
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
@@ -35,6 +39,7 @@ class LiveKitPlugin: FlutterPlugin, MethodCallHandler {
   private var processors = mutableMapOf<String, Visualizer>()
   private var flutterWebRTCPlugin = FlutterWebRTCPlugin.sharedSingleton
   private var binaryMessenger: BinaryMessenger? = null
+  private lateinit var appContext: Context
   /// The MethodChannel that will the communication between Flutter and native Android
   ///
   /// This local reference serves to register the plugin with the Flutter Engine and unregister it
@@ -45,6 +50,7 @@ class LiveKitPlugin: FlutterPlugin, MethodCallHandler {
     channel = MethodChannel(flutterPluginBinding.binaryMessenger, "livekit_client")
     channel.setMethodCallHandler(this)
     binaryMessenger = flutterPluginBinding.binaryMessenger
+    appContext = flutterPluginBinding.applicationContext
   }
 
   @SuppressLint("SuspiciousIndentation")
@@ -107,6 +113,38 @@ class LiveKitPlugin: FlutterPlugin, MethodCallHandler {
       return
     } else if(call.method == "stopVisualizer") {
       handleStopVisualizer(call, result)
+      return
+    } else if (call.method == "setAndroidCommunicationDevice") {
+      val device = call.argument<String>("device")
+      if (device == null) {
+        result.error("INVALID_ARGUMENT", "device is required", null)
+        return
+      }
+      try {
+        val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+          // Not supported on older API levels.
+          result.success(false)
+          return
+        }
+        val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        var target: AudioDeviceInfo? = null
+        for (d in outputs) {
+          when (device) {
+            "speaker" -> if (d.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) target = d
+            "earpiece" -> if (d.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE) target = d
+          }
+          if (target != null) break
+        }
+        if (target == null) {
+          result.error("DEVICE_NOT_FOUND", "Target device not found: $device", null)
+          return
+        }
+        val ok = audioManager.setCommunicationDevice(target)
+        result.success(ok)
+      } catch (e: Throwable) {
+        result.error("AUDIO_ERROR", e.message, null)
+      }
       return
     }
     // no-op for now
